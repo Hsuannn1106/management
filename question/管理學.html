@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>隨機選擇題 - 小測驗</title>
+    <style>
+        body {
+
+            font-family: "Noto Sans TC", Arial, sans-serif;
+            background: url('123.jpg');
+            color: #111;
+            padding: 20px
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 24px;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, .06)
+        }
+
+        h1 {
+            margin: 0 0 12px;
+            font-size: 22px
+        }
+
+        .controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px
+        }
+
+        input[type=number] {
+            width: 80px;
+            padding: 6px;
+            border-radius: 6px;
+            border: 1px solid #ddd
+        }
+
+        button {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 0;
+            background: #BD6587;
+            color: white;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover:not(:disabled) {
+            background: #1e40af;
+        }
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .question-card {
+            margin-top: 18px;
+            padding: 18px;
+            border-radius: 10px;
+            border: 1px solid #eee;
+            background: linear-gradient(180deg, #ffffff, #fbfdff)
+        }
+
+        .options {
+            margin-top: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px
+        }
+
+        .option {
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #e6e6e6;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s;
+        }
+
+        .option:hover {
+            background: #f1f5ff
+        }
+
+        .correct {
+            background: #ecfdf5;
+            border-color: #34d399 !important; /* 加 !important 確保選中後的樣式優先 */
+        }
+
+        .wrong {
+            background: #fff1f2;
+            border-color: #f87171 !important;
+        }
+
+        .small {
+            font-size: 13px;
+            color: #666
+        }
+
+        .result {
+            margin-top: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+
+        .controls .info {
+            color: #555
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>隨機選擇題 (自動產生干擾選項)</h1>
+        <div class="controls">
+            <label>題數：<input id="count" type="number" min="1" max="164" value="10"></label>
+            <button id="startBtn">開始測驗</button>
+            <div class="info small">點選選項可立即顯示回答正確性；完成後會顯示分數。題目與答案來源為您提供的題庫，系統會從其他題目的正確答案抽取作為干擾選項。</div>
+        </div>
+
+        <div id="quizArea" style="display:none">
+            <div class="question-card">
+                <div id="progress" class="small">第 <span id="current">1</span> / <span id="total">10</span></div>
+                <h2 id="qtext" style="font-size:18px;margin-top:6px">題目文字</h2>
+                <div class="options" id="options"></div>
+                <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
+                    <button id="nextBtn" disabled>下一題</button>
+                </div>
+            </div>
+            <div id="resultBox" class="result" style="display:none"></div>
+        </div>
+
+        <div id="finalBox" style="display:none;margin-top:14px;text-align:center">
+            <h3>測驗完成 🎉</h3>
+            <p id="finalScore" style="font-size:1.1em; font-weight:bold; color:#2563eb;"></p>
+            <button id="restart">重新開始</button>
+        </div>
+    </div>
+
+    <script>
+        // 原始題庫：題目與正確答案（來源為使用者提供）
+        const rawQuestions = [
+            { q: '1. 2008 年金融風暴影響全球經濟，美國與歐盟皆實施甚麼政策來刺激經濟成長？', a: '貨幣寬鬆政策' },
+            { q: '2. 未來哪兩樣牽涉到氣候暖化的因素將會影響世界各國經濟成長？', a: '氣候變遷與碳排放' },
+            { q: '3. 甚麼是「碳交易市場」？', a: '交易虛擬的碳排放量' },
+            { q: '4. 歐洲由於金融危機引發歐洲國家國內銀行面臨倒閉風險，以下哪個國家利用國家資金出手救助銀行，導致國家債務急遽增加？', a: '愛爾蘭' },
+            { q: '5. 台灣經濟是以何種模式為主？', a: '外貿導向' },
+            { q: '6. 中國大陸所提的「一帶一路」構想是指？', a: '絲綢之路經濟帶及 21 世紀海上絲綢之路' },
+            { q: '7. 何為「工業 4.0」？', a: '生產製造程式化' },
+            { q: '8. 台灣進出口最大市場為何？', a: '中國大陸' },
+            { q: '9. 台灣目前服務業占 GDP 總值約 64%，哪個為產值占比最高之產業？', a: '批發及零售' },
+            { q: '10. 台灣哪一個年齡層失業率較為嚴重？', a: '20-30 歲' },
+            { q: '11. 下列何者非台灣青年失業率發生原因？', a: '少子化問題' },
+            { q: '12. 青年應如何提升自我，順利進入就業市場，下列何者選項為非？', a: '追求高學歷高薪' },
+            { q: '13. 求職時，除了關心求職時的職位與工作福利，也須要瞭解自身的工作權益，下列哪項法律是為維護勞工的基本權益而訂？', a: '勞動基準法' },
+            { q: '14. 主管勞工權益之主管機關，在中央為 ________ 在地方為 ________。', a: '勞動部、縣(市)政府勞工局' },
+            { q: '15. 針對下一世代的產業發展著重「智慧製造」與「物聯網」，下列何者非該國發展策略？', a: '中國「五年計畫」' },
+            { q: '16. 「生產力 4.0」未來發展的重點為 ________ 與 ________。', a: '智慧製造、物聯網' },
+            { q: '17. 世界重要的區域貿易協定為下列何者？', a: '以上皆是' },
+            { q: '18. 下列何者不是經濟部商業司推動商業政策所歸納出來的目標？', a: '人文素養的程度提升' },
+            { q: '19. 探討競爭者及我方狀況後，分析欲改變因素的項目及遭到阻礙的因素，再尋求有助益的方向以排除阻力的事項，此種分析方式為？', a: '主力分析' },
+            { q: '20. 「銷售貨物及服務給最終消費者的營利事業體」是指？', a: '零售業' },
+            { q: '21. 商業自動化包含五大項目，其中「利用電子資料處理等設備，從事記帳、計算、彙總及輸出或列印各種財務、會計、稅務之表單與報表」是屬於？', a: '會計記帳標準化' },
+            { q: '22. 台灣產業結構由早期的農業、後來全力發展工業，逐步轉型為以 ________ 為主。', a: '服務業' },
+            { q: '23. 政府訂有基本工資，以維護勞工最低的工資，用來維持低所得勞工最低生活水準的保障，而「基本工資審議委員會」審議，不考慮下列哪項因素？', a: '健康保險普及率' },
+            { q: '24. 經濟衰退代表一國的經濟成長出現停滯或負成長，下列哪個現象為美國、英國將其經濟視為經濟衰退？', a: '國內生產總值兩個季度連續負成長' },
+            { q: '25. 商業的要素有勞務、商品、商業組織及 ________ 共四項。', a: '資本' },
+            { q: '26. 由二人以上互訂契約，共同出資、共同經營，並共同負擔損益的企業組織稱為', a: '合夥' },
+            { q: '27. 以下對市場全球化的描述何者為非？', a: '是一種跨國生產網路的建立' },
+            { q: '28. 國際品保制度即為？', a: 'ISO 9000' },
+            { q: '29. 企業功能指的是產(生產)、銷(銷售)、人(人力資源)、發(研發)、及 ______等五大功能。', a: '財(財管)' },
+            { q: '30. SWOT 的 W 為？', a: '劣勢' },
+            { q: '31. 以下哪些人不是企業的主要利害關係人？', a: '工會' },
+            { q: '32. 下列何者很難用「業種」來區分其行業別？', a: '複合式誠品書店' },
+            { q: '33. 根據「台北市零售市場管理規則」修正公布，所認定的超級市場是指「銷售生鮮食品的場地須達到總營業面積的百分之 ________ %以上」始可掛上超級市場的招牌。', a: '20' },
+            { q: '34. ________ 認為機構間衝突是促進零售機構進步之原動力，傳統零售機構面對不斷創新之零售機構型態，若不能適當反應調整，往往會造成其從此消失於市場。', a: '衝突理論' },
+            { q: '35. 以下哪一個是有關於社會責任的國際標準：', a: 'SA8000' },
+            { q: '36. 未來促進我國經濟成長，吸收最多的就業人口的主力行業為何？', a: '服務業' },
+            { q: '37. 關於管理者要具備的能力包括：技術能力、人際關係能力與觀念性能力。下列敘述何者正確？', a: '以上皆是' },
+            { q: '38. 下列何者不是規劃的目的？', a: '減少變革' },
+            { q: '39. 下列何者不是組織結構包括的概念？', a: '衡量每個部門的機效' },
+            { q: '40. ________ 的角色是結合組織目標與部屬的個人目標，並設法使部屬可以在達到組織目標的過程中，同時達成其個人目標。', a: '領導者' },
+            { q: '41. 為了改善以單一部門化方式無法整合共有資源的缺點，結合了兩種以上觀點的組合式部門化方式。此類型組織稱為？', a: '矩陣式組織' },
+            { q: '42. 個人或組織為用於未來的製造過程或經營活動所購買的商品，稱作？', a: '工業性商品' },
+            { q: '43. 從組織外部招聘管理人員可以帶來「外來優勢」是指被聘幹部？', a: '沒有歷史包袱' },
+            { q: '44. 韋伯(Weber)所提倡的「官僚體制」(bureaucracy)是屬於哪一個管理學派的主張？', a: '一般行政' },
+            { q: '45. 以下哪件事可以說明企業使用其他國家的勞動來降低生產成本？', a: '全球外包業務' },
+            { q: '46. 過度受到第一印象的影響，而產生偏見，是哪一種謬誤？', a: '先入為主' },
+            { q: '47. 組織惰性是指？', a: '以上皆是' },
+            { q: '48. 內部創業有哪些優點？', a: '以上皆是' },
+            { q: '49. 消費者為了本身或家人的消費而購買的財貨與勞務，稱作？', a: '消費性商品' },
+            { q: '50. 人力資源管理方面，人才培育應依循「________」為原則，主管才能發展宜運用「________」為主。', a: '目標導向；職內訓練' },
+            { q: '51. 將消費者所需要的產品，以他們所能接受的價格，透過適當的溝通方式，運送到對他們便利的場所而使其購買之行為，稱為？', a: '行銷管理' },
+            { q: '52. 在 ________ 的經營哲學指導下，企業主持人認為消費者會喜歡低價而到處都可以買得到的產品，管理人員的工作重點在於達成高度的生產效率與分配涵蓋面。', a: '生產導向' },
+            { q: '53. 下列哪一事件的發生促成了管理理論之興起？', a: '工業革命' },
+            { q: '54. 強調以科學的方式來研究工作，以提升工作者的生產力的是？', a: '泰勒' },
+            { q: '55. 下列何者不屬於組織結構三大衡量構面之一？', a: '以上皆非' },
+            { q: '56. 目標管理強調的管理風格是？', a: '參與式' },
+            { q: '57. 需三年以上才能完成的目標，是屬於目標設定中的哪一類？', a: '長期目標' },
+            { q: '58. 事業層級制訂策略最重要與基本的工作是什麼？', a: '定位' },
+            { q: '59. 顧客對產品的功能、品質、設計等產品本身的滿意程度，屬於顧客滿意層次中的哪一個層次？', a: '物質滿意' },
+            { q: '60. 公司除了追求產品種類及銷售量的成長，也積極投入不同的市場，擴張企業在這些市場的佔有率，請問這是何種經營策略？', a: '綜合型成長策略' },
+            { q: '61. 中階主管所擬定的規劃是下列何者？', a: '戰術規劃' },
+            { q: '62. 大規模的行動計畫並指引組織的方向，稱為下列何者？', a: '策略' },
+            { q: '63. 目標設定中，每個目標完成之間並沒有相互的影響，稱之為？', a: '中性目標' },
+            { q: '64. 策略的原意具有相當程度的佈局與？', a: '競爭' },
+            { q: '65. 管理者最重要的職責，是指下列何者？', a: '決策' },
+            { q: '66. 下列何者是透過生活型態與情境溝通，以和緩的手法與消費者進行說服性溝通？', a: '置入性行銷' },
+            { q: '67. 「一位員工不能聽命於兩位上司」是指？', a: '命令統一原則' },
+            { q: '68. 管理者的工作大致可以由三大類角色所組成，分別是人際角色、資訊角色、 _______角色。', a: '決策' },
+            { q: '69. 有關雅伯特•馬伯藍比(Albert Mebrabian)「7/38/55」定律，下列何項為非？', a: '55%：輔助說話的方法：口氣、手勢' },
+            { q: '70. 麥克里蘭的對三需求理論而言，以下何者為非', a: '高成就需求的人喜歡承擔責任，低成就需求的人沒有責任感' },
+            { q: '71. 依據消費者的態度與該產品的售價在消費者的所得中所佔的比例來區分，只要人們認為是必須的商品，即可視為？', a: '必需品' },
+            { q: '72. 下列哪一項物品最可能是劣等財？', a: '公車票' },
+            { q: '73. 有正的所得效果是指下列哪一項物品？', a: '正常品' },
+            { q: '74. 必需品的需求價格彈性是？', a: '小於一' },
+            { q: '75. 對於「廠商」的敘述何者為正確？', a: '以上皆是' },
+            { q: '76. 有關完全競爭廠商長期均衡的敘述何者正確？', a: '以上皆是' },
+            { q: '77. 某企業面對的是一個完全競爭的產品及勞動市場，當達到利潤最大化時，下列何者為正確？', a: '以上皆是' },
+            { q: '78. 一國的 GNP 等於其 GDP？', a: '加上該國國民在國外的所得，並減去外國國民在該國的所得' },
+            { q: '79. 關於節儉的矛盾，下列敘述何者正確？', a: '以上皆是' },
+            { q: '80. 下列金融工具的風險高低請排出正確順序？', a: '政府債券＜公司債＜特別股＜普通股＜衍生性商品' },
+            { q: '81. 緊縮性的財政政策指？', a: '減少政府支出及增稅' },
+            { q: '82. 財務報表分析的第一個步驟為何？', a: '制訂分析目標' },
+            { q: '83. 經濟學中所謂的短期，是指？', a: '廠商調整固定生產要素雇用量所需的時間' },
+            { q: '84. 下列哪一項物品有正斜率的需求曲線？', a: '季芬財' },
+            { q: '85. 中央銀行宣佈調高存款準備率，如此一來會使廠商？', a: '減少投資' },
+            { q: '86. 企業短期資金的來源是交易信用及應計未付費用。這是屬於？', a: '自發性融資' },
+            { q: '87. 每當農曆年將近雞肉價格總是大漲，由此可推測雞肉的？', a: '供給彈性很小' },
+            { q: '88. 若人們普遍相信未來物價膨脹率會提高，則人們會？', a: '降低貨幣持有量' },
+            { q: '89. 下列各項財務比率，愈高對企業愈有利者為何？', a: '權益比率、存貨週轉率、應收帳款週轉率' },
+            { q: '90. 乘數效果是在描述？', a: '自發支出的帶動效果' },
+            { q: '91. 台灣政府若想要讓每人平均實質 GDP 達到目前的兩倍以上，假設成長率是每年 5%，那再經過多少年可達成？', a: '15 年' },
+            { q: '92. 在計算 GDP 時，投資指的是下列哪些項目的支出？', a: '購買生產性設備的支出、存貨增加、購買新房子的支出' },
+            { q: '93. 麵包的數量置於縱軸，如此畫出的預算線其斜率等於？', a: '購買便當的機會成本' },
+            { q: '94. 有關「倫理」與「道德」的敘述，何者正確？', a: '倫理比較強調群體間人際互動的規範' },
+            { q: '95. 各種行業都有屬於自己的專業術語，稱為？', a: '行話' },
+            { q: '96. 工作遇到不如意的時候，應該怎麼做？', a: '先靜下心，讓情緒沉澱' },
+            { q: '97. 和彼此熟識的同事說話時，應該？', a: '仍要注意說話時的分際' },
+            { q: '98. 公共區域(如：影印區、茶水間)沒人使用時，可以怎麼做？', a: '配合公司宣導，隨手關閉電源' },
+            { q: '99. 辦公室的文具、影印紙可以如何使用？', a: '僅用於公務，並節約使用' },
+            { q: '100. 若工作做完了，看到別人還在加班時？', a: '若公司沒有加班文化，可向主管或同事打聲招呼後離開' },
+            { q: '101. 關於守時，下列何者正確？', a: '謹守與客戶約定好的時間，以獲得基本的信任' },
+            { q: '102. 下列何者為公司機密？', a: '以上皆是' },
+            { q: '103. 關於守信，下列何者錯誤？', a: '任何工作都有困難，做不完是應該的' },
+            { q: '104. 當自己成為八卦的對象時，應該怎麼做？', a: '用理性真誠的態度面對每一個危機，日久便能見人心' },
+            { q: '105. 面對辦公室政治，應如何表現？', a: '多做事、少說話' },
+            { q: '106. 下列何者為新人的生存法則？', a: '以上皆是' },
+            { q: '107. 如何避免洩漏公司資訊？', a: '一走出會議室或公司，就必須嚴守分際，禁止談論' },
+            { q: '108. 工作超出負荷時，應如何向主管反應？', a: '婉轉的向主管說明，請其協助調整工作' },
+            { q: '109. 職場中面對資深員工的指導應該？', a: '虛心接受' },
+            { q: '110. 對於顧客能帶給自己的業績高低，應採取什麼態度？', a: '一視同仁，盡量做到最好' },
+            { q: '111. 哪些是職場中受歡迎的態度？', a: '對工作抱持熱情' },
+            { q: '112. 對顧客的抱怨，應如何處理？', a: '立即採取適當作法，不推卸責任' },
+            { q: '113. 當同事提出不合理的要求時？', a: '先進行溝通，不成再向上級反應' },
+            { q: '114. 職場中遇到不如意的事情？', a: '主動尋求協助' },
+            { q: '115. 下列何者是面對錯誤時應有的態度？', a: '虛心檢討，避免再犯，也不過度自責' },
+            { q: '116. 為了提高業績，應該怎麼做？', a: '以上皆非' },
+            { q: '117. 哪些是忠誠的表現？', a: '以上皆是' },
+            { q: '118. 職涯轉換中哪種行為是最不道德且被人唾棄的？', a: '利用出賣舊東家技術機密為籌碼，尋求新工作機會' },
+            { q: '119. 用西餐時，若要暫時離席，餐刀、餐叉應如何放置？', a: '分別斜靠於盤緣的左右兩側，呈八字形' },
+            { q: '120. 有轉盤的中餐餐桌，應如何取用較遠的菜餚？', a: '順時針轉動轉盤' },
+            { q: '121. 有關中餐餐具的描述，何者錯誤？', a: '筷子通常放在餐巾上，不直接接觸桌面' },
+            { q: '122. 西餐主菜用畢時，刀叉應如何擺放？', a: '將刀叉橫放於盤子上，與桌緣約成 30 度角，握把向右，叉齒向上，刀口向自己' },
+            { q: '123. 依西餐禮儀，用餐完畢準備離席時，餐巾應放置於何處？', a: '可略做整理，放在桌上' },
+            { q: '124. 正式西餐座位安排原則，下列敘述何者錯誤？', a: '原則上男主人之右為首席，女主人之左為次席' },
+            { q: '125. 關於儀容與儀態的敘述，何者錯誤？', a: '「儀容」指的是我們的肢體語言，例如：手勢、體態與姿勢等' },
+            { q: '126. 關於乘車禮儀，下列敘述何者正確？', a: '由主人駕駛之小汽車，以前座右側為尊' },
+            { q: '127. 主人親自駕車時，哪個座位為尊位？', a: '副駕駛的位置' },
+            { q: '128. 有關上班出勤表現，怎麼做比較恰當？', a: '依照公司規定填寫假單，並在休假前一天再向主管報備' },
+            { q: '129. 以下哪種行為，是浪費公司資源的行為？', a: '不必隨手關閉冷氣和電燈，方便下一個人使用' },
+            { q: '130. 幫人代轉或代接電話，應注意？', a: '在轉接前應先告知來電者將轉接的分機號碼，以便下次有需要時可直接撥打' },
+            { q: '131. 下列各項電話禮儀，何者錯誤？', a: '對方說錯時，應及時予以糾正，如：「你錯了，應該是…」' },
+            { q: '132. 使用電子郵件時，應避免何種錯誤？', a: '為尊重對方，避免「回覆」功能回信' },
+            { q: '133. 在商務場合，關於介紹的順序，何者正確？', a: '先將賓客介紹給主人' },
+            { q: '134. 有關介紹的時機，何者正確？', a: '對方若將離去，不宜再進行介紹的動作' },
+            { q: '135. 有關住宿旅館的禮儀，何者錯誤？', a: '只要服裝整潔，穿著睡衣或脫鞋在走廊上行走並無傷大雅' },
+            { q: '136. 出差前有許多準備工作，那一項不宜花費太多時間準備？', a: '與當地友人聯繫，趁空檔一起聚餐，聯絡感情' },
+            { q: '137. 下列有關稱呼的禮儀，何者錯誤？', a: '對人介紹自己時，應冠上自己的頭銜職稱或頭銜' },
+            { q: '138. 使用行動電話時何種行為應該避免？', a: '在訊號較弱的地方應大聲交談，以免對方聽不清楚' },
+            { q: '139. 每個國家對於時間的看法不太一樣，下列哪個國家認為遲到是風度的展現？', a: '義大利' },
+            { q: '140. 下列何者並非日本人的禮儀？', a: '數字 13 表示不吉利，應該避免' },
+            { q: '141. 下列何者為餐會入座時的注意事項？', a: '女士所攜帶的皮包可放於背部與椅背之間' },
+            { q: '142. 平常上班，女性不宜如何打理自己？', a: '塗抹濃郁的香水，幫助大家提振精神' },
+            { q: '143. 食用西餐時，如何使用刀叉，較符合西餐禮儀？', a: '從離自己餐盤最遠的刀、叉或匙開始用' },
+            { q: '144. 下列何者「非」行走時的禮儀？', a: '若趕時間想超前，應大聲說「借過」，快速跑過對方身邊' },
+            { q: '145. 以下何者非進出他人辦公區的注意事項？', a: '應默默出入辦公室，不必告知任何人，以免影響他人工作' },
+            { q: '146. 關於直式信封的寫法，下列何者錯誤？', a: '若要寄給父親，應寫「陳小銘 父親 安啟」' },
+            { q: '147. 指有隸屬關係之下級機關對其上級機關所使用之公文書為？', a: '上行文' },
+            { q: '148. 公文正本發給受文者，其他相關機關或承辦單位如擬作為參考或留作查考時，加發何種文件可節省用印手續？', a: '抄本' },
+            { q: '149. 凡具保密價值之文書洩漏後，足以使國家安全或利益遭受非常重大損害者，應將其歸為何種機密等級？', a: '絶對機密' },
+            { q: '150. 指須從速處理，限 3 日內辦畢之公文為？', a: '速件公文' },
+            { q: '151. 以下何者為「非」內部使用之文書？', a: '函' },
+            { q: '152. 有隸屬關係之上級機關對下級機關有所交辦、指示、批復時是為？', a: '下行函' },
+            { q: '153. 私人企業與地方政府機關進行公務交涉，應使用何種公文？', a: '函' },
+            { q: '154. 以個人或單位名義於洽商或回復公務時使用？', a: '箋函或便簽' },
+            { q: '155. 如果要進行文字的複製，應依序按以下哪 2 組鍵盤快速組合鍵？', a: 'Ctrl 與 c 然後 Ctrl 與 v' },
+            { q: '156. PowerPoint 的投影片，也可以由上方[插入]標籤，插入何種物件？', a: '以上皆是' },
+            { q: '157. 有關「令」的敘述，何者錯誤？', a: '是上級對下級指示、告誡的公文，屬於上行文' },
+            { q: '158. Outlook 的「新增會議」可以新增哪些資訊？', a: '以上皆是' },
+            { q: '159. 依公文電子交換機制之文書可分為？', a: '電子公文與紙本公文' },
+            { q: '160. 「令」使用的範圍不包括？', a: '公布招標工程' },
+            { q: '161. 依現行《公文程式條例》，總統與立法院、監察院公文往復時應使用？', a: '咨' },
+            { q: '162. 「複製格式」也是 Word 常用的功能，下列何者正確？', a: '當游標變成筆刷圖示之後，可以開始複製格式到別段文字' },
+            { q: '163. 開啟 PowerPoint 時，使用現成的「佈景主題」可以？', a: '獲得一整套包含色彩、字型及陰影的投影片設計' },
+            { q: '164. Outlook 是個人資訊管理系統軟體，它的功能包括？', a: '以上皆是' },
+
+       
+        ];
+
+
+        // 建立答案池（所有正確答案的不重複集合），用於當作干擾選項來源
+        const answerPool = Array.from(new Set(rawQuestions.map(x => x.a)));
+
+        /** 隨機排序陣列 (Fisher-Yates) */
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        let quiz = [],
+            currentIndex = 0,
+            userAnswers = [];
+
+        /** 建立測驗題組 */
+        function buildQuiz(n) {
+            // 複製與隨機排序題目
+            const copy = rawQuestions.slice();
+            shuffle(copy);
+            quiz = copy.slice(0, n);
+            quiz.forEach(q => {
+                const correct = q.a;
+                // 取出所有不等於正確答案的答案作為潛在干擾項
+                const others = answerPool.filter(x => x !== correct);
+                shuffle(others);
+
+                // **【修正】**：從抽取 2 個干擾選項，改為抽取 3 個，以確保選項總數為 4 個。
+                const distractors = others.slice(0, Math.min(3, others.length)); 
+
+                // 合成選項陣列並洗牌
+                q.options = [correct, ...distractors];
+                shuffle(q.options);
+                q.correctIndex = q.options.indexOf(correct);
+            });
+        }
+
+        /** 渲染第 idx 題 */
+        function renderQuestion(idx) {
+            const q = quiz[idx];
+            document.getElementById('current').textContent = idx + 1;
+            document.getElementById('total').textContent = quiz.length;
+            document.getElementById('qtext').textContent = q.q;
+
+            const opts = document.getElementById('options');
+            opts.innerHTML = '';
+            q.options.forEach((opt, i) => {
+                const div = document.createElement('div');
+                div.className = 'option';
+                div.dataset.index = i;
+                div.innerHTML = `<strong>${String.fromCharCode(65 + i)}.</strong> ${opt}`;
+                div.addEventListener('click', () => selectOption(i));
+                opts.appendChild(div);
+            });
+
+            // 隱藏下一題按鈕直到答題
+            document.getElementById('nextBtn').disabled = true;
+        }
+
+        /** 選擇選項 */
+        function selectOption(i) {
+            const q = quiz[currentIndex];
+            const optsEl = document.querySelectorAll('.option');
+
+            // 如果已經回答，忽略
+            if (userAnswers[currentIndex] != null) return;
+            userAnswers[currentIndex] = i;
+
+            // 標記正確或錯誤選項
+            optsEl.forEach((el, idx) => {
+                if (idx === q.correctIndex) {
+                    el.classList.add('correct');
+                }
+                if (idx === i && i !== q.correctIndex) {
+                    el.classList.add('wrong');
+                }
+                // 答題後鎖定所有選項
+                el.style.pointerEvents = 'none';
+            });
+
+            // 顯示說明文字
+            const resBox = document.getElementById('resultBox');
+            resBox.style.display = 'block';
+            if (i === q.correctIndex) {
+                resBox.textContent = '回答正確 ✅';
+            } else {
+                resBox.textContent = `回答錯誤 ❌。正確答案：${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}`
+            }
+            document.getElementById('nextBtn').disabled = false;
+        }
+
+        /** 顯示下一題或結束測驗 */
+        function showNext() {
+            currentIndex++;
+            document.getElementById('resultBox').style.display = 'none';
+            if (currentIndex < quiz.length) {
+                renderQuestion(currentIndex);
+            } else {
+                finishQuiz();
+            }
+        }
+
+        /** 結束測驗，顯示分數 */
+        function finishQuiz() {
+            const score = userAnswers.reduce((s, ans, idx) => s + (ans === quiz[idx].correctIndex ? 1 : 0), 0);
+            document.getElementById('finalScore').textContent = `您答對 ${score} 題 / ${quiz.length} 題`;
+            document.getElementById('quizArea').style.display = 'none';
+            document.getElementById('finalBox').style.display = 'block';
+        }
+
+        // --- UI 綁定 ---
+
+        document.getElementById('startBtn').addEventListener('click', () => {
+            const inputCount = document.getElementById('count');
+            const n = parseInt(inputCount.value) || 10;
+            const maxQ = rawQuestions.length;
+            
+            // 限制題數在 1 到 maxQ 之間
+            const cap = Math.min(Math.max(n, 1), maxQ);
+            inputCount.value = cap; // 將實際題數寫回輸入框
+
+            buildQuiz(cap);
+            currentIndex = 0;
+            userAnswers = Array(cap).fill(null);
+            document.getElementById('quizArea').style.display = 'block';
+            document.getElementById('finalBox').style.display = 'none';
+            renderQuestion(0);
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+            showNext();
+        });
+
+        document.getElementById('restart').addEventListener('click', () => {
+            // 隱藏測驗區和結果區，讓使用者看到輸入題數的控制區
+            document.getElementById('quizArea').style.display = 'none';
+            document.getElementById('finalBox').style.display = 'none';
+        });
+    </script>
+</body>
+
+</html>
